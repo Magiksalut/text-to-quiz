@@ -51,22 +51,32 @@ def main():
          len(row["context"].split()), frequencies[row["context"]])
         for row in rows if row["answers"]["text"] and row["answers"]["text"][0].strip()
     ]
-    matrix = np.cov(samples, rowvar=False, ddof=1)
-    with output.with_name("covariance.csv").open("w", newline="", encoding="utf-8-sig") as file:
+    matrices = [
+        ("covariance", "Выборочная ковариация", np.cov(samples, rowvar=False, ddof=1), "Blues", None, None),
+        ("correlation", "Корреляция Пирсона", np.corrcoef(samples, rowvar=False), "RdBu", -1, 1),
+    ]
+    for name, title, matrix, cmap, low, high in matrices:
+        save_matrix(output.parent, name, title, matrix, labels, len(samples), cmap, low, high)
+
+
+def save_matrix(directory, name, title, matrix, labels, count, cmap, low, high):
+    with (directory / f"{name}.csv").open("w", newline="", encoding="utf-8-sig") as file:
         writer = csv.writer(file)
         writer.writerow(["Признак", *labels])
         for label, values in zip(labels, matrix):
             writer.writerow([label, *values])
 
     fig, ax = plt.subplots(figsize=(8, 6), layout="constrained")
-    image = ax.imshow(matrix, cmap="Blues", vmin=0 if matrix.min() >= 0 else None)
+    image = ax.imshow(matrix, cmap=cmap, vmin=low, vmax=high)
     ax.set_xticks(range(len(labels)), labels, rotation=20, ha="right")
     ax.set_yticks(range(len(labels)), labels)
-    ax.set_title(f"Выборочная ковариация SberQuAD\n{len(samples):,} вопросов".replace(",", " "))
+    ax.set_title(f"{title} SberQuAD\n{count:,} вопросов".replace(",", " "))
+    if name == "correlation":
+        fig.colorbar(image, ax=ax, label="Коэффициент Пирсона")
     for (i, j), value in np.ndenumerate(matrix):
         ax.text(j, i, f"{value:.2f}", ha="center", va="center",
-                color="white" if image.norm(value) > 0.6 else "black")
-    fig.savefig(output.with_name("covariance.png"), dpi=150)
+                color="white" if max(image.cmap(image.norm(value))[:3]) < 0.65 else "black")
+    fig.savefig(directory / f"{name}.png", dpi=150)
     plt.close(fig)
 
 
